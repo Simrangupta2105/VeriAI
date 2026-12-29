@@ -1,0 +1,1 @@
+import{S as e,v as t}from"./index-eEIlcVlk.js";import{a as n,r}from"./Button-CyM59oLv.js";e();var i=t(),a=({className:e,...t})=>(0,i.jsx)(`div`,{className:r(n(`animate-pulse rounded bg-rule/50`,e)),...t});export{a as t};
