@@ -5,7 +5,7 @@
 [![Pydantic v2](https://img.shields.io/badge/Pydantic-2.0+-red.svg)](https://docs.pydantic.dev/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
-A production-grade, claim-level **AI Hallucination Detection and Verification System**. Rather than relying on superficial keyword matching or vulnerable self-consistency loops, this system breaks AI answers down into atomic, typed propositions, searches independent authoritative knowledge bases, calculates explainable source-quality scores, detects fine-grained contradictions (temporal, numerical, entity), subjects verdicts to an adversarial critic pass, and computes deterministic reliability metrics.
+A production-grade, claim-level **AI Hallucination Detection and Verification System**. Rather than relying on superficial keyword matching or vulnerable self-consistency loops, this system breaks AI answers down into atomic, typed propositions, evaluates each claim in parallel using a **Dual-LLM Consensus Engine** (independent Fact Checker + Fact Auditor jurors with arithmetic score averaging), detects fine-grained contradictions (temporal, numerical, entity), subjects verdicts to an adversarial critic pass, and computes deterministic reliability metrics.
 
 ---
 
@@ -21,28 +21,19 @@ AGENT 1: ANSWER GENERATOR (LLM / Attribution)
 AGENT 2: CLAIM EXTRACTION AGENT (Atomic Decomposition & Typing)
    │
    ▼
-CLAIM NORMALIZATION & SEARCH PLANNER (Targeted Queries & Entity Anchors)
+AGENT 3: DUAL-LLM PARALLEL VERIFICATION (Juror 1: Gemini + Juror 2: OpenAI / Groq / Auditor)
+   │       └─► Consensus Arbitration, Arithmetic Score Averaging & Traceable Juror Evidence
+   ▼
+CROSS-CHECK & CONTRADICTION DETECTOR (Temporal, Numerical & Entity Discrepancies)
    │
    ▼
-AGENT 3: EVIDENCE RETRIEVAL AGENT (Wikipedia API + DuckDuckGo + Web Scraping)
+AGENT 4: ADVERSARIAL CRITIC (Audits Verdicts, Catches Confirmation Bias & Weak Provenance)
    │
    ▼
-SOURCE QUALITY EVALUATOR (0–100 Explainable Rubric: Authority / Recency / Relevance)
+AGENT 5: HALLUCINATION SCORING ENGINE (Overall Reliability 0-100 & Hallucination Risk %)
    │
    ▼
-AGENT 4: CLAIM VERIFICATION AGENT (Strict Grounded NLI: SUPPORTED / PARTIALLY / CONTRADICTED / UNVERIFIED)
-   │
-   ▼
-CROSS-CHECK & CONTRADICTION DETECTOR (Temporal, Numerical & Inter-Source Disagreements)
-   │
-   ▼
-AGENT 5: ADVERSARIAL CRITIC (Audits Verdicts, Catches Confirmation Bias & Weak Provenance)
-   │
-   ▼
-AGENT 6: HALLUCINATION SCORING ENGINE (Overall Reliability 0-100 & Hallucination Risk %)
-   │
-   ▼
-DATABASE (SQLite Audit Repository) & INTERACTIVE DASHBOARD UI
+DATABASE (SQLite Audit Repository) & MODERN REACT FACT-DESK UI
 ```
 
 ---
@@ -54,11 +45,11 @@ DATABASE (SQLite Audit Repository) & INTERACTIVE DASHBOARD UI
    - Categorizes each claim into 12+ types: `historical`, `scientific`, `numerical`, `geographic`, `financial`, `political`, `technical`, `biographical`, `medical`, `temporal`, `opinion`, `definition`, `mathematical`.
    - Isolates opinions and value judgments so they are not falsely classified as hallucinations (`NOT_FACTUAL`).
 
-2. **Multi-Source Evidence Gathering**:
-   - Primary encyclopedia references via Wikipedia REST API.
-   - Real-time web retrieval via DuckDuckGo text search.
-   - Clean HTML scraping and semantic paragraph extraction using `PageScraper`.
-   - Zero snippet blind-trust: extracts full context chunks around matching claim targets.
+2. **Dual-LLM Parallel Consensus Verification**:
+   - **Juror 1 (Fact Checker)**: DeepMind Gemini (`gemini-flash-lite-latest` / `gemini-3.5-flash-lite`) evaluates claims against established world facts with structured JSON output.
+   - **Juror 2 (Fact Auditor)**: Independent OpenAI (`gpt-4o-mini`), Groq (`llama-3.3-70b-versatile`), or secondary Gemini auditor cross-examines each claim concurrently.
+   - **Consensus & Score Averaging**: Computes the arithmetic average rating (0–100) across jurors, resolves disagreements conservatively, and generates traceable `EvidenceItem` cards for full UI auditability.
+   - *(Note: Legacy retrieval modules—Wikipedia REST API, DuckDuckGo, and `PageScraper`—and `SourceQualityEvaluator` remain available for isolated `/api/verify` calls and unit tests, while the main `/api/analyze` pipeline uses Dual-LLM consensus to avoid retriever poisoning.)*
 
 3. **Explainable Source Quality Scoring (0–100)**:
    - Evaluates domain provenance (Government/Official `+92`, Academic/Peer-reviewed `+88`, Global Journalism `+80`, Reference `+75`, UGC/Forums `25`).
@@ -103,12 +94,12 @@ hallucination_detector/
 │   │   │   ├── generator.py         # Agent 1: LLM Answer Generator
 │   │   │   ├── extractor.py         # Agent 2: Atomic Claim Extractor
 │   │   │   ├── normalizer.py        # Claim Normalizer & Query Planner
-│   │   │   ├── retriever.py         # Agent 3: Evidence Retrieval Agent
+│   │   │   ├── retriever.py         # Evidence Retrieval Agent (isolated /api/verify & tests)
 │   │   │   ├── evaluator.py         # Source Quality Evaluator (0-100)
-│   │   │   ├── verifier.py          # Agent 4: Grounded Claim Verifier
+│   │   │   ├── verifier.py          # Agent 3: Dual-LLM Parallel Consensus & Grounded Verifier
 │   │   │   ├── contradiction.py     # Contradiction & Discrepancy Detector
-│   │   │   ├── critic.py            # Agent 5: Adversarial Critic Auditor
-│   │   │   └── scorer.py            # Agent 6: Hallucination Scoring Engine
+│   │   │   ├── critic.py            # Agent 4: Adversarial Critic Auditor
+│   │   │   └── scorer.py            # Agent 5: Hallucination Scoring Engine
 │   │   ├── retrieval/
 │   │   │   ├── base.py              # Base retriever interface
 │   │   │   ├── wikipedia.py         # Wikipedia REST API client
@@ -120,13 +111,15 @@ hallucination_detector/
 │   │   ├── models/
 │   │   │   └── schemas.py           # Pydantic v2 data models
 │   │   ├── services/
-│   │   │   ├── pipeline.py          # End-to-end async pipeline orchestrator
+│   │   │   ├── pipeline.py          # End-to-end async Dual-LLM pipeline orchestrator
 │   │   │   └── report_generator.py  # Text and audit report formatting
 │   │   ├── config.py                # Environment configuration
 │   │   └── main.py                  # FastAPI application entrypoint
 │   ├── evaluation/
-│   │   ├── adversarial_cases.json   # 10 test cases from Section 22
-│   │   └── benchmark.py             # Evaluation runner (P/R/F1/ECE)
+│   │   ├── adversarial_cases.json   # 10 adversarial test cases
+│   │   ├── benchmark_30_cases.json  # 30-case benchmark dataset
+│   │   ├── benchmark.py             # Evaluation runner (P/R/F1/ECE)
+│   │   └── run_30_benchmark.py      # 30-case benchmark runner
 │   └── tests/
 │       ├── test_agents.py           # Agent unit tests
 │       ├── test_retrieval.py        # Scraper and retrieval tests
@@ -134,13 +127,20 @@ hallucination_detector/
 │       ├── test_scoring.py          # Mathematical scoring tests
 │       └── test_api.py              # FastAPI integration tests
 ├── frontend/
-│   ├── index.html                   # Interactive Single Page UI
-│   ├── styles.css                   # High-contrast CSS stylesheet
-│   └── app.js                       # Progress tracking & verdict rendering
+│   ├── src/
+│   │   ├── components/              # Fact-Desk UI (checker, landing, layout, ui)
+│   │   ├── hooks/                   # TanStack Query API hooks & theme state
+│   │   ├── lib/                     # API client & verdict badge mappings
+│   │   ├── pages/                   # Landing, Checker, Audits, AuditDetail, About
+│   │   └── types/                   # TypeScript interfaces
+│   ├── dist/                        # Production Vite build served by FastAPI
+│   ├── package.json                 # React 19, Vite 8, Tailwind CSS v3, Framer Motion
+│   └── vite.config.ts               # Vite bundler & /api proxy config
 ├── .env.example                     # Sample environment variables
-├── requirements.txt                 # Dependencies
+├── requirements.txt                 # Python dependencies
 ├── README.md                        # Project documentation
-└── run.py                           # CLI and server launcher
+├── run.py                           # CLI and server launcher
+└── start_app.bat                    # Windows one-click launcher
 ```
 
 ---
@@ -160,9 +160,9 @@ cp .env.example .env
 ```
 *(Note: The system is equipped with hybrid offline heuristics and public API integrations, allowing it to run out of the box even without external paid API keys. You can add `GEMINI_API_KEY` or `OPENAI_API_KEY` to connect live frontier models).*
 
-### 3. Modern React Frontend (Vite + TypeScript + Tailwind)
+### 3. Modern React Frontend (React 19 + Vite 8 + TypeScript + Tailwind)
 
-The frontend has been upgraded to a modern React 18 SPA located in `frontend/`.
+The frontend is a modern React 19 SPA located in `frontend/` using TanStack Query v5, React Router v7, and Framer Motion.
 
 - **Development Mode with Hot-Reload**:
   ```bash
